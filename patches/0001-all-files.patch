@@ -1,6 +1,6 @@
-From 5535a5dd812e7d29eacb45f6d0a5869c08f7d04e Mon Sep 17 00:00:00 2001
+From 44b17a6411e69068784ce0938ac48504ba882cb3 Mon Sep 17 00:00:00 2001
 From: quiet-all-files <quiet@localhost>
-Date: Wed, 23 Dec 2026 09:25:46 +0000
+Date: Wed, 23 Dec 2026 14:33:24 +0000
 Subject: [PATCH] =?UTF-8?q?=E6=98=BE=E7=A4=BA=E6=89=80=E6=9C=89=E6=96=87?=
  =?UTF-8?q?=E4=BB=B6:=20every=20file=20in=20a=20folder=20listed,=20PDF=20a?=
  =?UTF-8?q?nd=20Office=20files=20shown=20in=20place=20(Quick=20Look)?=
@@ -9,27 +9,27 @@ Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
 
 ---
- crates/core/src/any_file.rs         |  57 +++++++++++
+ crates/core/src/any_file.rs         |  57 ++++++++++
  crates/core/src/doc_kind.rs         |   3 +-
  crates/core/src/lib.rs              |   1 +
  crates/core/src/library_files.rs    |   2 +-
- crates/core/src/store.rs            |  23 +++--
- crates/core/src/store/any_file.rs   | 144 ++++++++++++++++++++++++++++
+ crates/core/src/store.rs            |  23 ++--
+ crates/core/src/store/any_file.rs   | 144 +++++++++++++++++++++++++
  crates/core/src/store/doc_assets.rs |   2 +-
  crates/core/src/store/folders.rs    |   6 ++
- crates/core/src/store/layout.rs     |  11 ++-
+ crates/core/src/store/layout.rs     |  11 +-
  crates/core/src/store/subdocs.rs    |   4 +-
  src/any_file.rs                     |  19 ++++
  src/app.rs                          |   7 +-
  src/app/page.rs                     |   6 +-
  src/app/session.rs                  |   1 +
- src/app/session/any_files.rs        |  28 ++++++
+ src/app/session/any_files.rs        |  28 +++++
  src/app/session/row_menus.rs        |   6 +-
  src/app/session/sidebar_view.rs     |   3 +
  src/app/tabs.rs                     |   1 +
  src/docmenu.rs                      |   6 ++
  src/docmenu/view.rs                 |   3 +
- src/editor/any_file.rs              | 140 +++++++++++++++++++++++++++
+ src/editor/any_file.rs              | 158 ++++++++++++++++++++++++++++
  src/editor/find.rs                  |   2 +-
  src/editor/mod.rs                   |   1 +
  src/editor/render.rs                |   1 +
@@ -42,7 +42,7 @@ Content-Transfer-Encoding: 8bit
  src/sidebar_drag.rs                 |   2 +
  src/sidebar_tree/row_menu.rs        |   6 +-
  src/update.rs                       |   1 +
- 33 files changed, 470 insertions(+), 27 deletions(-)
+ 33 files changed, 488 insertions(+), 27 deletions(-)
  create mode 100644 crates/core/src/any_file.rs
  create mode 100644 crates/core/src/store/any_file.rs
  create mode 100644 src/any_file.rs
@@ -762,10 +762,10 @@ index 9b562b5dbaa91060ca77bee8261674a6c01c5bfe..38720bfcb857818361fca98ec7ace184
      let mut menu = Popover::new("doc-menu")
 diff --git a/src/editor/any_file.rs b/src/editor/any_file.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..69103d58f220a38a3553cb0718b4067159df4783
+index 0000000000000000000000000000000000000000..111866cba5deda7dac66ebd1dba9516352242a46
 --- /dev/null
 +++ b/src/editor/any_file.rs
-@@ -0,0 +1,140 @@
+@@ -0,0 +1,158 @@
 +//! 显示所有文件: the page of a file Quiet has no format for (`fdl_core::any_file`). A bar with its
 +//! name, size and the way out to its own app; under it the file as the system shows it: on macOS
 +//! Quick Look's own view (PDFs, Word, Excel, PowerPoint and iWork files, pictures, sound, video,
@@ -837,7 +837,7 @@ index 0000000000000000000000000000000000000000..69103d58f220a38a3553cb0718b40671
 +    use super::*;
 +    use crate::printing::native::ns_string;
 +    use core_graphics::geometry::{CGPoint, CGRect, CGSize};
-+    use objc::{class, msg_send, sel, sel_impl, rc::StrongPtr, runtime::{Class, NO, Object}};
++    use objc::{class, msg_send, sel, sel_impl, rc::StrongPtr, runtime::{Class, NO, Object, YES}};
 +    use std::ptr::{NonNull, null_mut};
 +
 +    /// `QLPreviewView`, its framework loaded the first time (nothing links it).
@@ -856,6 +856,9 @@ index 0000000000000000000000000000000000000000..69103d58f220a38a3553cb0718b40671
 +
 +    pub(super) struct Page {
 +        view: NativeView,
++        /// Under the preview, in the page's colour: Quick Look leaves the space around a Word page or
++        /// a slide clear, and the desktop would show through the window there.
++        back: StrongPtr,
 +        ql: StrongPtr,
 +        shown: Option<(PathBuf, Option<std::time::SystemTime>)>,
 +    }
@@ -867,14 +870,22 @@ index 0000000000000000000000000000000000000000..69103d58f220a38a3553cb0718b40671
 +                let frame = CGRect::new(&CGPoint::new(0., 0.), &CGSize::new(1., 1.));
 +                // QLPreviewViewStyleNormal
 +                let ql: *mut Object = msg_send![ql, initWithFrame: frame style: 0usize];
-+                let at = NonNull::new(ql)?;
++                if ql.is_null() { return None }
 +                let ql = StrongPtr::new(ql);
++                let back: *mut Object = msg_send![class!(NSView), alloc];
++                let back: *mut Object = msg_send![back, initWithFrame: frame];
++                let at = NonNull::new(back)?;
++                let back = StrongPtr::new(back);
++                let _: () = msg_send![*back, setWantsLayer: YES];
++                // width and height follow
++                let _: () = msg_send![*ql, setAutoresizingMask: 18usize];
++                let _: () = msg_send![*back, addSubview: *ql];
 +                let _: () = msg_send![*ql, setAutostarts: NO];
 +                // Closed once, by `Drop`: a closed one takes no more files.
 +                let _: () = msg_send![*ql, setShouldCloseWithWindow: NO];
 +                let view = NativeView::new(at.cast(), window, cx).ok()?;
 +                view.reserve_action::<crate::editor::keymap::Escape>();
-+                Some(Page { view, ql, shown: None })
++                Some(Page { view, back, ql, shown: None })
 +            }
 +        }
 +
@@ -891,6 +902,13 @@ index 0000000000000000000000000000000000000000..69103d58f220a38a3553cb0718b40671
 +                        let _: () = msg_send![*self.ql, setPreviewItem: url];
 +                    }
 +                }
++            }
++            let c = Rgba::from(color::background());
++            unsafe {
++                let ns: *mut Object = msg_send![class!(NSColor), colorWithSRGBRed: c.r as f64 green: c.g as f64 blue: c.b as f64 alpha: 1f64];
++                let cg: *mut std::ffi::c_void = msg_send![ns, CGColor];
++                let layer: *mut Object = msg_send![*self.back, layer];
++                let _: () = msg_send![layer, setBackgroundColor: cg];
 +            }
 +            self.view.set_background(color::background(), cx);
 +            self.view.clone()
