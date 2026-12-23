@@ -1,9 +1,7 @@
 # 编译发布后，在云端 Mac 上装一遍并点开 PDF / Office 样例，截图存在这次运行的 Artifacts 里。
 name: preview
 on:
-  workflow_run:
-    workflows: [build]
-    types: [completed]
+  workflow_call:
   workflow_dispatch:
   push:
     branches: [main]
@@ -12,7 +10,6 @@ permissions:
   contents: read
 jobs:
   preview:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: macos-15
     timeout-minutes: 20
     steps:

@@ -75,3 +75,34 @@ jobs:
               --title "Quiet $QUIET + 显示所有文件" \
               --notes "非官方编译版，基于 https://github.com/s1dashu/quiet-md（MIT License）。用 install.sh 安装。"
           fi
+  # 云端 Mac 紧张时，排队十几分钟没分到机器会被取消：换另一种机型再排一次
+  mac2:
+    needs: [check, mac]
+    if: always() && needs.mac.result == 'cancelled'
+    runs-on: ${{ inputs.runner == 'macos-15' && 'macos-26' || 'macos-15' }}
+    timeout-minutes: 180
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: 编译
+        run: ./update.sh --package dist "${{ needs.check.outputs.quiet }}"
+      - name: 发布
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.check.outputs.release }}
+          QUIET: ${{ needs.check.outputs.quiet }}
+        run: |
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber -R "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" dist/* -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
+              --title "Quiet $QUIET + 显示所有文件" \
+              --notes "非官方编译版，基于 https://github.com/s1dashu/quiet-md（MIT License）。用 install.sh 安装。"
+          fi
+  preview:
+    needs: [mac, mac2]
+    if: always() && (needs.mac.result == 'success' || needs.mac2.result == 'success')
+    uses: ./.github/workflows/preview.yml
