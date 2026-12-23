@@ -30,7 +30,7 @@ if [ -z "$new" ]; then
   curl -fsSL "$base/build-id.txt" -o "$tmp/id" || die "取不到云端版本：$BUILDS 还没有编译成功的版本，或网络不通"
   want=$(cat "$tmp/id")
   have=$(cat "$APP/Contents/Resources/build-id" 2>/dev/null || true)
-  say "云端：$want；已安装：${have:-无}"
+  say "云端：${want}；已安装：${have:-无}"
   if [ "$want" = "$have" ] && [ -z "$force" ]; then echo "已是最新，无需更新。"; exit 0; fi
   say "下载"
   curl -fL --progress-bar "$base/Quiet-All-Files-arm64.zip" -o "$tmp/app.zip" || die "下载失败"

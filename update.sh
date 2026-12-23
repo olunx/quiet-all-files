@@ -47,7 +47,7 @@ sum=$(cat "$HERE"/patches/*.patch | shasum -a 256 | cut -c1-16)
 want="$tag $sum"
 if [ -n "$id" ]; then echo "$want"; exit 0; fi
 have=$(cat "$APP/Contents/Resources/build-id" 2>/dev/null || true)
-say "最新正式版：$tag；已安装：${have:-无}"
+say "最新正式版：${tag}；已安装：${have:-无}"
 if [ "$want" = "$have" ] && [ -z "$force$check$out" ]; then echo "已是最新，无需更新。"; exit 0; fi
 
 say "获取源码"
