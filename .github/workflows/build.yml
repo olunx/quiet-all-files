@@ -1,9 +1,9 @@
-# 每 6 小时检查 Quiet 有没有新正式版；有新版，或补丁改过，就在云端 Mac 上编译并发布到本仓库的 Releases。
+# 每周检查 Quiet 有没有新正式版；有新版，或补丁改过，就在云端 Mac 上编译并发布到本仓库的 Releases。
 # 补丁打不上时这次运行会失败，GitHub 会发邮件；已发布的版本不受影响。
 name: build
 on:
   schedule:
-    - cron: "17 3,9,15,21 * * *" # 每 6 小时
+    - cron: "17 21 * * 0" # 每周一 05:17（北京 / 新加坡时间）
   workflow_dispatch:
     inputs:
       force:
