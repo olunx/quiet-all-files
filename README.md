@@ -4,7 +4,7 @@
 
 ## 云端编译（推荐）
 
-GitHub Actions 每天检查 Quiet 的新正式版，有新版就在云端 Mac 上打补丁、编译，发布到本仓库的 Releases。
+GitHub Actions 每 6 小时检查 Quiet 的新正式版，有新版就在云端 Mac 上打补丁、编译，发布到本仓库的 Releases。
 Mac 上安装和更新都是这一行，不需要 Rust 和 Xcode：
 
 ```sh
@@ -12,7 +12,7 @@ curl -fsSL https://raw.githubusercontent.com/olunx/quiet-all-files/main/install.
 ```
 
 想立刻编译：仓库页 Actions → build → Run workflow。
-云端 Mac 繁忙时，排队 15 分钟左右没分到机器会失败；第二天的定时检查会自动再试，也可以手动运行并换一种机型。
+云端 Mac 繁忙时，排队 15 分钟左右没分到机器会失败；下一次定时检查会自动再试，也可以手动运行并换一种机型。
 公开仓库 60 天没有提交时，GitHub 会停掉定时任务，到 Actions 页重新启用即可。
 
 装到 `~/Applications/Quiet All Files.app`，与官方 `Quiet.app` 并存，用同一个文档库。只有 Apple 芯片版。
