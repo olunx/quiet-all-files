@@ -1,0 +1,27 @@
+# 编译发布后，在云端 Mac 上装一遍并点开 PDF / Office 样例，截图存在这次运行的 Artifacts 里。
+name: preview
+on:
+  workflow_run:
+    workflows: [build]
+    types: [completed]
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["test/**", ".github/workflows/preview.yml"]
+permissions:
+  contents: read
+jobs:
+  preview:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: test/preview.sh shots
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots
+          path: shots

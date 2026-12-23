@@ -78,6 +78,8 @@ xcrun metal --version >/dev/null 2>&1 || features="--features gpui_platform/runt
 
 say "编译（首次较久，之后会快一些）"
 export MACOSX_DEPLOYMENT_TARGET=13.0 QUIET_ALL_FILES_BUILD=1
+# 上游的 fat LTO 在 7GB 内存的云端 Mac 上要一个多小时；thin 快得多，程序略大一点
+export CARGO_PROFILE_DIST_LTO=thin CARGO_PROFILE_DIST_CODEGEN_UNITS=16
 # shellcheck disable=SC2086
 cargo build --profile dist --locked -p quiet_md $features
 bin="target/dist/quiet_md"
