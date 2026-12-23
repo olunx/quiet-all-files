@@ -1,0 +1,72 @@
+# 每天检查 Quiet 有没有新正式版；有新版，或补丁改过，就在云端 Mac 上编译并发布到本仓库的 Releases。
+# 补丁打不上时这次运行会失败，GitHub 会发邮件；已发布的版本不受影响。
+name: build
+on:
+  schedule:
+    - cron: "17 21 * * *" # 北京 / 新加坡时间 05:17
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 版本没变也重新编译
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths: ["patches/**", "update.sh", ".github/workflows/build.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: build
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      id: ${{ steps.v.outputs.id }}
+      quiet: ${{ steps.v.outputs.quiet }}
+      release: ${{ steps.v.outputs.release }}
+      build: ${{ steps.v.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          id=$(./update.sh --id)
+          quiet=${id% *}
+          release="$quiet-${id#* }"
+          build=true
+          if gh release view "$release" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 && [ "$FORCE" != true ]; then build=false; fi
+          { echo "id=$id"; echo "quiet=$quiet"; echo "release=$release"; echo "build=$build"; } >> "$GITHUB_OUTPUT"
+          echo "$release，需要编译：$build" >> "$GITHUB_STEP_SUMMARY"
+      - name: 补丁能否打上
+        if: steps.v.outputs.build == 'true'
+        run: ./update.sh --check ${{ steps.v.outputs.quiet }}
+  mac:
+    needs: check
+    if: needs.check.outputs.build == 'true'
+    runs-on: macos-15
+    timeout-minutes: 180
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: 编译
+        run: ./update.sh --package dist "${{ needs.check.outputs.quiet }}"
+      - name: 发布
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.check.outputs.release }}
+          QUIET: ${{ needs.check.outputs.quiet }}
+        run: |
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber -R "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" dist/* -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
+              --title "Quiet $QUIET + 显示所有文件" \
+              --notes "非官方编译版，基于 https://github.com/s1dashu/quiet-md（MIT License）。用 install.sh 安装。"
+          fi
