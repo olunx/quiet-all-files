@@ -25,3 +25,10 @@ jobs:
         with:
           name: shots
           path: shots
+      - name: 缩略图写进日志
+        if: always()
+        run: |
+          for f in shots/*.png; do
+            sips -Z 1000 -s format jpeg -s formatOptions 50 "$f" --out thumb.jpg >/dev/null
+            echo "IMG $(basename "$f" .png) $(base64 -i thumb.jpg | tr -d '\n')"
+          done
