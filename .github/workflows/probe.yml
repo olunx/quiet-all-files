@@ -1,0 +1,24 @@
+name: probe
+on: { push: { branches: [probe] } }
+permissions: { contents: read }
+jobs:
+  p:
+    strategy: { fail-fast: false, matrix: { os: [macos-26, macos-15] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          sw_vers
+          ls /System/Library/QuickLook | head -40
+          mkdir -p out
+          for f in test/sample/*; do
+            echo "== $f"
+            qlmanage -p -o out "$f" > log.txt 2>&1 &
+            p=$!; s=$SECONDS
+            for i in $(seq 25); do kill -0 $p 2>/dev/null || break; sleep 1; done
+            kill $p 2>/dev/null || true
+            echo "$((SECONDS-s))s"; tail -5 log.txt
+          done
+          find out | head -60
+          tar czf o.tgz out; echo "TGZ $(base64 -i o.tgz | tr -d '\n')"
