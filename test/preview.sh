@@ -31,7 +31,7 @@ osascript -e "tell application \"System Events\" to tell (first process whose un
 sleep 2
 screencapture -x "$shots/0.png"
 # 顶栏按钮从右往左数，窗口宽 1000
-bar=97
+bar=97 # 打开第二个文件后多出一排标签，下移
 hit() { "$lib-click" "$1" "$bar"; sleep 1.5; }
 for i in 1 2 3 4 5; do
   "$lib-click" 90 $((30 + 62 + i * 31))
@@ -45,6 +45,7 @@ for i in 1 2 3 4 5; do
   osascript -e 'tell application "System Events" to keystroke "-" using command down' || true
   sleep 1.5
   screencapture -x "$shots/$i-d键盘缩小.png"
+  bar=143
 done
 tail -20 "$shots/app.log"
 kill -0 $pid || { echo "应用中途退出"; tail -50 "$shots/app.log"; exit 1; }

@@ -1,4 +1,4 @@
-From 4f1cc97619af59e3ed5cf6f6a0410f4d3e5f3924 Mon Sep 17 00:00:00 2001
+From 7cb8edcdaf63b0c825215ffacbce6f33aaa794d4 Mon Sep 17 00:00:00 2001
 From: quiet-all-files <quiet@localhost>
 Date: Wed, 23 Dec 2026 14:33:24 +0000
 Subject: [PATCH] =?UTF-8?q?=E6=98=BE=E7=A4=BA=E6=89=80=E6=9C=89=E6=96=87?=
@@ -29,14 +29,14 @@ Content-Transfer-Encoding: 8bit
  src/app/tabs.rs                         |   1 +
  src/docmenu.rs                          |   6 +
  src/docmenu/view.rs                     |   3 +
- src/editor/any_file.rs                  |  84 +++++++
+ src/editor/any_file.rs                  |  87 +++++++
  src/editor/any_file/LICENSES.txt        | 235 +++++++++++++++++++
  src/editor/any_file/docx-preview.min.js |   7 +
  src/editor/any_file/jszip.min.js        |  13 ++
  src/editor/any_file/look.rs             |  90 ++++++++
  src/editor/any_file/office.rs           | 288 ++++++++++++++++++++++++
  src/editor/any_file/pages.rs            |  88 ++++++++
- src/editor/any_file/pdf.rs              | 129 +++++++++++
+ src/editor/any_file/pdf.rs              | 146 ++++++++++++
  src/editor/any_file/viewer.js           | 231 +++++++++++++++++++
  src/editor/find.rs                      |   2 +-
  src/editor/mod.rs                       |   1 +
@@ -50,7 +50,7 @@ Content-Transfer-Encoding: 8bit
  src/sidebar_drag.rs                     |   2 +
  src/sidebar_tree/row_menu.rs            |   6 +-
  src/update.rs                           |   1 +
- 41 files changed, 1495 insertions(+), 27 deletions(-)
+ 41 files changed, 1515 insertions(+), 27 deletions(-)
  create mode 100644 crates/core/src/any_file.rs
  create mode 100644 crates/core/src/store/any_file.rs
  create mode 100644 src/any_file.rs
@@ -778,10 +778,10 @@ index 9b562b5dbaa91060ca77bee8261674a6c01c5bfe..38720bfcb857818361fca98ec7ace184
      let mut menu = Popover::new("doc-menu")
 diff --git a/src/editor/any_file.rs b/src/editor/any_file.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..390c9035d0976ce6d967b32ebec94a681da6a870
+index 0000000000000000000000000000000000000000..eaa0dd8568a3847aeaa797458fc050f8e163295d
 --- /dev/null
 +++ b/src/editor/any_file.rs
-@@ -0,0 +1,84 @@
+@@ -0,0 +1,87 @@
 +//! 显示所有文件: the page of a file Quiet has no format for (`fdl_core::any_file`). A bar with its
 +//! name, size, pages, zoom and the way out to its own app; under it the file, whole and scrolling,
 +//! read where it is and never written. On macOS a PDF is in PDFKit's view (any_file/pdf.rs), Word,
@@ -823,8 +823,8 @@ index 0000000000000000000000000000000000000000..390c9035d0976ce6d967b32ebec94a68
 +        // One that would run (a script, an app) is only shown in its folder.
 +        let opens = meta.is_some() && !crate::local_files::runs_program(&path);
 +        let (open, show) = (path.clone(), path.clone());
-+        let none = |text| (note(kind, text), None);
-+        let (body, tools) = match &meta {
++        let none = |text| (note(kind, text), None, None);
++        let (body, tools, keys) = match &meta {
 +            None => none(tr("文件已移走或删除", "The file was moved or deleted")),
 +            Some(m) => view(cx.entity_id().as_u64(), &path, m.modified().ok(), window, cx)
 +                .unwrap_or_else(|| none(tr("这里不能预览，请用默认应用打开", "No preview here; open it in its own app"))),
@@ -843,7 +843,10 @@ index 0000000000000000000000000000000000000000..390c9035d0976ce6d967b32ebec94a68
 +            .children(tools)
 +            .when(opens, |d| d.child(way("af-open", "share", tr("用默认应用打开", "Open in Default App")).on_click(move |_, _, cx| cx.open_with_system(&open))))
 +            .child(way("af-reveal", "folder", tr("打开所在文件夹", "Show in Folder")).on_click(move |_, _, cx| cx.reveal_path(&show)));
-+        Some(div().size_full().track_focus(&self.focus).key_context("EditorRO").flex().flex_col().child(bar)
++        // On the page itself, where the focus is.
++        let page = div().size_full();
++        let page = match keys { Some(keys) => keys(page), None => page };
++        Some(page.track_focus(&self.focus).key_context("EditorRO").flex().flex_col().child(bar)
 +            .child(div().flex_1().min_h_0().w_full().child(body)).into_any_element())
 +    }
 +
@@ -858,8 +861,8 @@ index 0000000000000000000000000000000000000000..390c9035d0976ce6d967b32ebec94a68
 +        .child(div().text_size(px(13.)).text_color(color::muted_foreground()).child(text)).into_any_element()
 +}
 +
-+/// What shows the file, and the bar's page and zoom buttons where it has pages.
-+type Shown = (AnyElement, Option<Div>);
++/// What shows the file and, where it has pages, the bar's buttons for them and their keys.
++type Shown = (AnyElement, Option<Div>, Option<Box<dyn FnOnce(Div) -> Div>>);
 +
 +#[cfg(not(target_os = "macos"))]
 +fn view(_: u64, _: &Path, _: Option<std::time::SystemTime>, _: &mut Window, _: &mut App) -> Option<Shown> { None }
@@ -1532,7 +1535,7 @@ index 0000000000000000000000000000000000000000..0ff178c5044f0bbe57bef99a4ebf0be7
 +}
 diff --git a/src/editor/any_file/pages.rs b/src/editor/any_file/pages.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..b5b49f63f9cabcfbb113275e061b8cafe7ece8d0
+index 0000000000000000000000000000000000000000..db78dc307d964bc32d6808d939feab5aa20e5b33
 --- /dev/null
 +++ b/src/editor/any_file/pages.rs
 @@ -0,0 +1,88 @@
@@ -1606,11 +1609,11 @@ index 0000000000000000000000000000000000000000..b5b49f63f9cabcfbb113275e061b8caf
 +    // ⌘+ ⌘- ⌘0, before the app's text size takes them
 +    let key = |go: Go| { let state = state.downgrade(); move |cx: &mut App| run(&state, go, cx) };
 +    let (larger, smaller, fit) = (key(Go::In), key(Go::Out), key(Go::Fit));
-+    let el = div().size_full().child(el).when(place.is_some(), |d| d
++    let keys: Box<dyn FnOnce(Div) -> Div> = Box::new(move |d| d
 +        .on_action(move |_: &crate::shell::ZoomInText, _, cx| larger(cx))
 +        .on_action(move |_: &crate::shell::ZoomOutText, _, cx| smaller(cx))
 +        .on_action(move |_: &crate::shell::ResetTextZoom, _, cx| fit(cx)));
-+    Some((el.into_any_element(), tools))
++    Some((el, tools, place.is_some().then_some(keys)))
 +}
 +
 +fn run(state: &WeakEntity<Option<Page>>, go: Go, cx: &mut App) {
@@ -1626,10 +1629,10 @@ index 0000000000000000000000000000000000000000..b5b49f63f9cabcfbb113275e061b8caf
 +}
 diff --git a/src/editor/any_file/pdf.rs b/src/editor/any_file/pdf.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..4a54bcfcf5cfd5e9fcec263ceafdec7a61d82ddd
+index 0000000000000000000000000000000000000000..7714282dc01dfbe3529f84d4a4cebdfda4f6d59c
 --- /dev/null
 +++ b/src/editor/any_file/pdf.rs
-@@ -0,0 +1,129 @@
+@@ -0,0 +1,146 @@
 +//! A PDF in PDFKit's view: pages one under another at the window's width, its own scrolling,
 +//! pinching, selection and links.
 +use super::{pages::{Go, Page, Place}, *};
@@ -1672,7 +1675,6 @@ index 0000000000000000000000000000000000000000..4a54bcfcf5cfd5e9fcec263ceafdec7a
 +            let pdf = StrongPtr::new(pdf);
 +            // kPDFDisplaySinglePageContinuous
 +            let _: () = msg_send![*pdf, setDisplayMode: 1isize];
-+            let _: () = msg_send![*pdf, setDocument: *doc];
 +            let _: () = msg_send![*pdf, setAutoScales: YES];
 +            let observer = StrongPtr::new(msg_send![observer(), new]);
 +            let center: *mut Object = msg_send![class!(NSNotificationCenter), defaultCenter];
@@ -1685,6 +1687,24 @@ index 0000000000000000000000000000000000000000..4a54bcfcf5cfd5e9fcec263ceafdec7a
 +            let (tx, mut rx) = unbounded();
 +            MOVED.with(|m| m.borrow_mut().insert(*observer as usize, tx));
 +            cx.spawn(async move |this, cx| { while rx.next().await.is_some() { if this.update(cx, |_, cx| cx.notify()).is_err() { break } } }).detach();
++            // Put in once the view has its size: laid out in none, it would open pages further down.
++            let to = pdf.clone();
++            cx.spawn(async move |this, cx| loop {
++                cx.background_executor().timer(std::time::Duration::from_millis(16)).await;
++                let done = this.update(cx, |_, cx| {
++                    let has: *mut Object = msg_send![*to, document];
++                    let size: CGRect = msg_send![*to, bounds];
++                    if has.is_null() && size.size.width < 50. { return false }
++                    if has.is_null() {
++                        let _: () = msg_send![*to, setDocument: *doc];
++                        let _: () = msg_send![*to, setAutoScales: YES];
++                        let _: () = msg_send![*to, goToFirstPage: null_mut::<Object>()];
++                        cx.notify();
++                    }
++                    true
++                });
++                if done.unwrap_or(true) { break }
++            }).detach();
 +            Some(Pdf { view, pdf, observer })
 +        }
 +    }
