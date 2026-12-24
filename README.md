@@ -1,4 +1,4 @@
-# Quiet All Files
+# Quiet（显示所有文件）
 
 在 [Quiet](https://github.com/s1dashu/quiet-md) 正式版上加一个补丁：侧栏列出文件夹里的所有文件，PDF、Office 等直接在窗口里预览。
 
@@ -15,7 +15,7 @@ curl -fsSL https://raw.githubusercontent.com/olunx/quiet-all-files/main/install.
 云端 Mac 繁忙时会自动换一种机型再排；两种都排不到，下周一会再试，也可以手动运行。
 公开仓库 60 天没有提交时，GitHub 会停掉定时任务，到 Actions 页重新启用即可。
 
-装到 `~/Applications/Quiet All Files.app`，与官方 `Quiet.app` 并存，用同一个文档库。只有 Apple 芯片版。
+装到 `~/Applications/Quiet.app`。官方版在 `/Applications/Quiet.app`，两个可以并存，名字和图标相同，用同一个文档库。只有 Apple 芯片版。
 
 ## 本机编译
 
@@ -31,7 +31,10 @@ curl -fsSL https://raw.githubusercontent.com/olunx/quiet-all-files/main/install.
 ## 功能
 
 - 侧栏、文件夹页、搜索都包含所有格式的文件，带类型图标和扩展名
-- 点开即预览，用系统的「快速查看」：PDF、Word、Excel、PowerPoint、iWork、图片、音视频、纯文本
+- 点开即预览：PDF、Word、Excel、PowerPoint、iWork、图片、音视频、纯文本
+- PDF、Word、PowerPoint 默认适应窗口宽度；顶栏显示「当前页 / 总页数」，可翻页、缩放（⌘+ ⌘− ⌘0 或触控板捏合）
+- Excel 显示「工作表 1 / 3」，翻页即换工作表
+- Word 页码：文件里有 Word 留下的分页记录时按它显示，没有时（如其他软件导出的）按版面估算；旧版 .doc 一律估算
 - 只读：预览不改文件；重命名、移动、创建副本、删除作用于文件本身
 - 侧栏右上角回形针按钮切换「显示所有文件 / 只显示文档」
 

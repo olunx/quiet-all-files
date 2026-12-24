@@ -1,19 +1,19 @@
 #!/bin/bash
-# Quiet All Files：拉取 Quiet 最新正式版 → 打补丁 → 编译 → 安装为独立的「Quiet All Files.app」。
+# Quiet（显示所有文件）：拉取 Quiet 最新正式版 → 打补丁 → 编译 → 安装到 ~/Applications/Quiet.app。
 #   ./update.sh            有新版本才编译；已是最新则直接退出
 #   ./update.sh --check    只看有没有新版本、补丁能否打上，不编译不安装
 #   ./update.sh --force    版本没变也重新编译安装（改过补丁后用）
 #   ./update.sh v0.2.17    指定版本
 #   ./update.sh --id       只输出「版本 补丁指纹」（云端编译用）
 #   ./update.sh --package 目录   编译并打成 zip 放进目录，不安装（云端编译用）
-# 任何一步失败都不会动已装好的旧版，也不会碰官方的 Quiet.app。
+# 任何一步失败都不会动已装好的旧版，也不会碰官方的 /Applications/Quiet.app。
 set -euo pipefail
 cd "$(dirname "$0")"
 HERE=$PWD
 REPO=https://github.com/s1dashu/quiet-md
 WORK=${QUIET_WORK:-$HOME/Library/Caches/quiet-all-files}
 APPS=${QUIET_APPS:-$HOME/Applications}
-APP="$APPS/Quiet All Files.app"
+APP="$APPS/Quiet.app"
 ID=local.quiet-all-files
 say() { printf '\n▸ %s\n' "$*"; }
 die() { printf '\n✗ %s\n' "$*" >&2; exit 1; }
@@ -79,19 +79,20 @@ xcrun metal --version >/dev/null 2>&1 || features="--features gpui_platform/runt
 say "编译（首次较久，之后会快一些）"
 export MACOSX_DEPLOYMENT_TARGET=13.0 QUIET_ALL_FILES_BUILD=1
 # 上游的 fat LTO 在 7GB 内存的云端 Mac 上要一个多小时；thin 快得多，程序略大一点
-export CARGO_PROFILE_DIST_LTO=thin CARGO_PROFILE_DIST_CODEGEN_UNITS=16
+export CARGO_PROFILE_DIST_LTO="${QUIET_LTO:-thin}" CARGO_PROFILE_DIST_CODEGEN_UNITS=16
 # shellcheck disable=SC2086
 cargo build --profile dist --locked -p quiet_md $features
 bin="target/dist/quiet_md"
 [ -x "$bin" ] || die "没有生成程序：$WORK/src/$bin"
 
 say "打包"
-new="$WORK/new/Quiet All Files.app"
+new="$WORK/new/Quiet.app"
 rm -rf "$WORK/new"
 mkdir -p "$new/Contents/MacOS" "$new/Contents/Resources"
 cp "$bin" "$new/Contents/MacOS/quiet_md"
 ln -s quiet_md "$new/Contents/MacOS/quiet"
 cp LICENSE THIRD_PARTY.md "$new/Contents/Resources/"
+cp src/editor/any_file/LICENSES.txt "$new/Contents/Resources/OFFICE_PREVIEW_LICENSES.txt"
 printf '%s' "$want" > "$new/Contents/Resources/build-id"
 icons="$WORK/new/AppIcon.iconset"
 mkdir -p "$icons"
@@ -106,8 +107,8 @@ cat > "$new/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleName</key><string>Quiet All Files</string>
-<key>CFBundleDisplayName</key><string>Quiet All Files</string>
+<key>CFBundleName</key><string>Quiet</string>
+<key>CFBundleDisplayName</key><string>Quiet</string>
 <key>CFBundleIdentifier</key><string>$ID</string>
 <key>CFBundleExecutable</key><string>quiet_md</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
@@ -130,7 +131,7 @@ plutil -lint "$new/Contents/Info.plist" >/dev/null
 if [ -n "$out" ]; then
   codesign --force --sign - --identifier "$ID" "$new"
   codesign --verify --deep --strict "$new"
-  ditto -c -k --keepParent "$new" "$out/Quiet-All-Files-arm64.zip"
+  ditto -c -k --keepParent "$new" "$out/Quiet-arm64.zip"
   printf '%s' "$want" > "$out/build-id.txt"
   say "已打包：$out"
   exit 0

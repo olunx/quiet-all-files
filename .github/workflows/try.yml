@@ -1,0 +1,39 @@
+# 推送到 try 分支时：在云端 Mac 上编译补丁并点开样例截图，不发布。改补丁时先在这里试。
+name: try
+on:
+  push:
+    branches: [try]
+permissions:
+  contents: read
+jobs:
+  try:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: 编译
+        env:
+          QUIET_LTO: "off"
+        run: ./update.sh --package dist
+      - name: 点开样例
+        run: |
+          ditto -x -k dist/Quiet-arm64.zip dist/app
+          test/preview.sh shots dist/app/Quiet.app
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots-${{ matrix.os }}
+          path: shots
+      - name: 缩略图写进日志
+        if: always()
+        run: |
+          for f in shots/*.png; do
+            sips -Z 1000 -s format jpeg -s formatOptions 50 "$f" --out thumb.jpg >/dev/null
+            echo "IMG $(basename "$f" .png) $(base64 -i thumb.jpg | tr -d '\n')"
+          done
